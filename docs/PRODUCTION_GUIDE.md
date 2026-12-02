@@ -191,55 +191,16 @@ npm run build
 ```
 
 ### B. Configure Nginx (`/etc/nginx/sites-available/hendaxis`)
-```nginx
-upstream hendaxis_backend {
-    server 127.0.0.1:8000;
-    keepalive 64;
-}
-
-server {
-    server_name trust.hendaxis.com pay.hendaxis.com api.hendaxis.com;
-
-    # Frontend Assets
-    location / {
-        root /var/www/hendaxis/frontend/dist;
-        index index.html;
-        try_files $uri $uri/ /index.html;
-    }
-
-    # Backend Django Static Files
-    location /static/ {
-        alias /var/www/hendaxis/backend/static/;
-        expires 30d;
-        add_header Cache-Control "public, no-transform";
-    }
-
-    # API Proxy to Gunicorn with HTTP/1.1 Keepalive
-    location /api/ {
-        proxy_pass http://hendaxis_backend/api/;
-        proxy_http_version 1.1;
-        proxy_set_header Connection "";
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-
-    # Django Native Admin Proxy to Gunicorn (Matches custom DJANGO_ADMIN_URL in .env e.g. /secure-portal-2011/)
-    # Note: Django also mounts admin under /api/<DJANGO_ADMIN_URL> which is automatically proxied via /api/ above.
-    location ~ ^/(secure-portal-[0-9a-zA-Z_-]+|hendaxis-secure-portal-[0-9a-zA-Z_-]+|admin)/ {
-        proxy_pass http://hendaxis_backend;
-        proxy_http_version 1.1;
-        proxy_set_header Connection "";
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-
-    client_max_body_size 20M;
-}
+Copy the version-controlled Nginx configuration from `nginx/trust.hendaxis.com.conf` to `/etc/nginx/sites-available/hendaxis`:
+```bash
+cp /var/www/hendaxis/Hend_Trust/nginx/trust.hendaxis.com.conf /etc/nginx/sites-available/hendaxis
 ```
+Key behaviors configured in `nginx/trust.hendaxis.com.conf`:
+- Flat pre-rendered HTML files (`try_files $uri $uri.html =404;`) with genuine HTTP 404 (`error_page 404 /404.html;`).
+- 301 trailing-slash normalization on frontend routes (`/<route>/` → `/<route>`).
+- Canonical alias 301 redirects (`/directory` → `/shops`, `/security` → `/trust-center`, `/scam-prevention` → `/guides`, `/refer` → `/referrals`, `/docs/api` → `/developers`).
+- Proxies `/robots.txt`, `/sitemap.xml`, and `/store/<username>` to Django (`hendaxis_backend`).
+- Serves `app.html` with `X-Robots-Tag: noindex, nofollow` for private/utility/transaction routes (`/dashboard`, `/l/<id>`, `/login`, etc.).
 
 Enable site & test configuration:
 ```bash

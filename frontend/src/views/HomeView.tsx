@@ -305,7 +305,7 @@ export default function HomeView() {
           <div className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-blue-50 dark:bg-blue-950/50 text-[#0363ff] dark:text-blue-400 border border-blue-200 dark:border-blue-800 mb-3">
             Dual-Sided Protection
           </div>
-          <h2 className="text-2xl sm:text-4xl font-black text-slate-900 dark:text-white">Built for Ghanaian Shoppers & Social Merchants</h2>
+          <h1 className="text-2xl sm:text-4xl font-black text-slate-900 dark:text-white">Built for Ghanaian Shoppers & Social Merchants</h1>
           <p className="text-slate-600 dark:text-slate-400 max-w-xl mx-auto text-sm sm:text-base mt-2">
             Whether you are buying from an Instagram boutique or selling high-ticket electronics, HendAxis Trust eliminates transaction risk.
           </p>

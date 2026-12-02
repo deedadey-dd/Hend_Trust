@@ -5,6 +5,7 @@ import * as Sentry from '@sentry/react';
  * Safe for local development — fails silently if VITE_SENTRY_DSN is omitted.
  */
 export function initSentry(): void {
+  if (typeof window === 'undefined') return;
   const dsn = import.meta.env.VITE_SENTRY_DSN;
 
   if (!dsn || typeof dsn !== 'string' || dsn.trim() === '') {

@@ -97,7 +97,8 @@ export default function ReferralsView() {
 
   const refereeBonus = Number(buyerData?.referee_welcome_bonus_ghs ?? buyerData?.referee_bonus_ghs ?? config.referee_welcome_bonus_ghs);
   const referrerBonus = Number(buyerData?.reward_per_referral_ghs ?? config.referrer_reward_ghs);
-  const referralLink = buyerData?.referral_link || (buyerData?.referral_code ? `${window.location.origin}/register?ref=${buyerData.referral_code}` : '');
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://trust.hendaxis.com';
+  const referralLink = buyerData?.referral_link || (buyerData?.referral_code ? `${origin}/register?ref=${buyerData.referral_code}` : '');
 
   const shareText = referralLink 
     ? `Protect your online shopping in Ghana with HendAxis Trust! Use my referral link to get GH₵ ${refereeBonus.toFixed(2)} off your escrow transaction fees:\n${referralLink}`

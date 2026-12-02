@@ -1,12 +1,38 @@
-import { useEffect } from 'react';
+import React, { createContext, useContext, useEffect } from 'react';
 
-interface SEOHeadProps {
+export interface SEOData {
   title: string;
   description: string;
   canonicalUrl?: string;
   ogImage?: string;
   type?: string;
+  noIndex?: boolean;
   jsonLd?: Record<string, any> | Record<string, any>[];
+}
+
+interface SEOCollector {
+  data: SEOData | null;
+  setSEO: (data: SEOData) => void;
+}
+
+const SEOContext = createContext<SEOCollector | null>(null);
+
+export const SEOProvider: React.FC<{ collector: SEOCollector; children: React.ReactNode }> = ({
+  collector,
+  children,
+}) => <SEOContext.Provider value={collector}>{children}</SEOContext.Provider>;
+
+const DEFAULT_ROBOTS = 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1';
+const NOINDEX_ROBOTS = 'noindex, nofollow';
+
+export function normalizeCanonicalUrl(url: string): string {
+  try {
+    const parsed = new URL(url, 'https://trust.hendaxis.com');
+    const cleanPath = parsed.pathname === '/' ? '/' : parsed.pathname.replace(/\/+$/, '');
+    return `${parsed.origin}${cleanPath}`;
+  } catch {
+    return url;
+  }
 }
 
 export default function SEOHead({
@@ -15,14 +41,30 @@ export default function SEOHead({
   canonicalUrl,
   ogImage = 'https://trust.hendaxis.com/og_preview_banner.jpg',
   type = 'website',
-  jsonLd
-}: SEOHeadProps) {
+  noIndex = false,
+  jsonLd,
+}: SEOData) {
+  const collector = useContext(SEOContext);
+  const fullTitle = title.includes('HendAxis') ? title : `${title} | HendAxis Trust`;
+
+  // During SSR, synchronously capture metadata for HTML <head> generation
+  if (collector) {
+    collector.setSEO({
+      title: fullTitle,
+      description,
+      canonicalUrl: canonicalUrl ? normalizeCanonicalUrl(canonicalUrl) : undefined,
+      ogImage,
+      type,
+      noIndex,
+      jsonLd,
+    });
+  }
+
   useEffect(() => {
-    // 1. Update Title
-    const fullTitle = title.includes('HendAxis') ? title : `${title} | HendAxis Trust`;
+    if (typeof document === 'undefined') return;
+
     document.title = fullTitle;
 
-    // Helper to update meta tag by name or property
     const updateMeta = (selector: string, attrName: string, attrVal: string, content: string) => {
       let el = document.querySelector(`meta[${selector}="${attrVal}"]`);
       if (!el) {
@@ -33,13 +75,13 @@ export default function SEOHead({
       el.setAttribute('content', content);
     };
 
-    // 2. Update Meta Description
+    updateMeta('name', 'name', 'title', fullTitle);
     updateMeta('name', 'name', 'description', description);
+    updateMeta('name', 'name', 'robots', noIndex ? NOINDEX_ROBOTS : DEFAULT_ROBOTS);
     updateMeta('name', 'name', 'twitter:title', fullTitle);
     updateMeta('name', 'name', 'twitter:description', description);
     updateMeta('name', 'name', 'twitter:image', ogImage);
 
-    // 3. Update Open Graph
     updateMeta('property', 'property', 'og:title', fullTitle);
     updateMeta('property', 'property', 'og:description', description);
     updateMeta('property', 'property', 'og:type', type);
@@ -48,21 +90,28 @@ export default function SEOHead({
     updateMeta('property', 'property', 'og:image:height', '630');
     updateMeta('property', 'property', 'og:image:type', 'image/jpeg');
 
-    const currentUrl = canonicalUrl || window.location.href;
+    const rawUrl = canonicalUrl || `${window.location.origin}${window.location.pathname}`;
+    const currentUrl = normalizeCanonicalUrl(rawUrl);
     updateMeta('property', 'property', 'og:url', currentUrl);
+    updateMeta('name', 'name', 'twitter:url', currentUrl);
 
-    // 4. Update Canonical Link
     let canonicalEl = document.querySelector('link[rel="canonical"]');
-    if (!canonicalEl) {
-      canonicalEl = document.createElement('link');
-      canonicalEl.setAttribute('rel', 'canonical');
-      document.head.appendChild(canonicalEl);
+    if (noIndex) {
+      if (canonicalEl) {
+        canonicalEl.remove();
+      }
+    } else {
+      if (!canonicalEl) {
+        canonicalEl = document.createElement('link');
+        canonicalEl.setAttribute('rel', 'canonical');
+        document.head.appendChild(canonicalEl);
+      }
+      canonicalEl.setAttribute('href', currentUrl);
     }
-    canonicalEl.setAttribute('href', currentUrl);
 
-    // 5. Inject / Update JSON-LD Structured Data
+    const existingScript = document.getElementById('json-ld-schema');
     if (jsonLd) {
-      let scriptEl = document.getElementById('json-ld-schema');
+      let scriptEl = existingScript;
       if (!scriptEl) {
         scriptEl = document.createElement('script');
         scriptEl.id = 'json-ld-schema';
@@ -70,12 +119,10 @@ export default function SEOHead({
         document.head.appendChild(scriptEl);
       }
       scriptEl.textContent = JSON.stringify(jsonLd);
+    } else if (existingScript) {
+      existingScript.remove();
     }
-
-    return () => {
-      // Cleanup script on unmount if needed
-    };
-  }, [title, description, canonicalUrl, ogImage, type, jsonLd]);
+  }, [fullTitle, description, canonicalUrl, ogImage, type, noIndex, jsonLd]);
 
   return null;
 }

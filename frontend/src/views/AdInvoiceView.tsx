@@ -94,6 +94,7 @@ export const AdInvoiceView: React.FC = () => {
       <SEOHead 
         title={`Invoice ${invoice.invoice_number} | HendAxis Trust`} 
         description="Official payment receipt and downloadable tax invoice for HendAxis Trust store advertisement."
+        noIndex={true}
       />
 
       {/* Top Action Bar (Hidden during printing) */}

@@ -17,6 +17,7 @@ const getSystemTheme = (): 'light' | 'dark' => {
 };
 
 const applyThemeToDOM = (effectiveTheme: 'light' | 'dark') => {
+  if (typeof document === 'undefined') return;
   const root = document.documentElement;
   if (effectiveTheme === 'dark') {
     root.classList.add('dark');
@@ -27,19 +28,26 @@ const applyThemeToDOM = (effectiveTheme: 'light' | 'dark') => {
   }
 };
 
+const getStoredTheme = (): ThemeMode => {
+  if (typeof window === 'undefined') return 'system';
+  return (localStorage.getItem('hendaxis_theme_mode') as ThemeMode) || 'system';
+};
+
 export const useThemeStore = create<ThemeState>((set, get) => ({
-  theme: (localStorage.getItem('hendaxis_theme_mode') as ThemeMode) || 'system',
+  theme: getStoredTheme(),
   effectiveTheme: 'dark',
 
   setTheme: (mode: ThemeMode) => {
-    localStorage.setItem('hendaxis_theme_mode', mode);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('hendaxis_theme_mode', mode);
+    }
     const effective = mode === 'system' ? getSystemTheme() : mode;
     applyThemeToDOM(effective);
     set({ theme: mode, effectiveTheme: effective });
   },
 
   initTheme: () => {
-    const saved = (localStorage.getItem('hendaxis_theme_mode') as ThemeMode) || 'system';
+    const saved = getStoredTheme();
     const effective = saved === 'system' ? getSystemTheme() : saved;
     applyThemeToDOM(effective);
     set({ theme: saved, effectiveTheme: effective });
