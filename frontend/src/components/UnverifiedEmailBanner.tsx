@@ -6,7 +6,7 @@ import { apiClient } from '../api/client';
 export default function UnverifiedEmailBanner() {
   const { isAuthenticated, user, updateUser } = useAuthStore();
   const [dismissed, setDismissed] = useState(() => {
-    return sessionStorage.getItem('dismiss_unverified_email_banner') === 'true';
+    return typeof window !== 'undefined' && sessionStorage.getItem('dismiss_unverified_email_banner') === 'true';
   });
   const [loadingResend, setLoadingResend] = useState(false);
   const [isEditingEmail, setIsEditingEmail] = useState(false);

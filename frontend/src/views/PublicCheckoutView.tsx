@@ -2038,7 +2038,7 @@ export default function PublicCheckoutView() {
 
   if (error) return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-slate-950 p-4 font-sans">
-      <SEOHead title="Link Unavailable — HendAxis Trust" description="This payment link is invalid or inactive." />
+      <SEOHead title="Link Unavailable — HendAxis Trust" description="This payment link is invalid or inactive." noIndex={true} />
       <div className="max-w-md w-full bg-white dark:bg-slate-900 rounded-3xl shadow-xl border border-gray-100 dark:border-slate-800 p-8 text-center space-y-5">
         <div className="w-16 h-16 bg-amber-50 dark:bg-amber-950/50 rounded-2xl flex items-center justify-center mx-auto border border-amber-200 dark:border-amber-800">
           <AlertTriangle className="h-8 w-8 text-amber-600 dark:text-amber-400" />
@@ -2115,8 +2115,8 @@ export default function PublicCheckoutView() {
       <SEOHead
         title={productTitle}
         description={productDesc}
-        canonicalUrl={link ? `https://pay.hendaxis.com/l/${link.id}` : undefined}
         ogImage={link?.image_url || 'https://trust.hendaxis.com/og_preview_banner.jpg'}
+        noIndex={true}
         jsonLd={productJsonLd}
       />
       <div className="max-w-2xl mx-auto bg-white dark:bg-slate-900 rounded-3xl shadow-2xl overflow-hidden border border-slate-200/80 dark:border-slate-800 relative">
