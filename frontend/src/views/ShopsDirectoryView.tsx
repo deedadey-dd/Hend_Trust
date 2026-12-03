@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { 
   Search, Store, Star, Shield, ShieldCheck, Loader2, 
   X, Wallet, MessageCircle, ShoppingBag, 
@@ -98,28 +99,29 @@ export default function ShopsDirectoryView() {
   const tabParam = (searchParams.get('tab') || '').toUpperCase();
   const initialTab: 'ALL' | 'PRODUCTS' | 'SHOPS' = (tabParam === 'PRODUCTS' || tabParam === 'SHOPS') ? tabParam : 'ALL';
 
-  const [matchedProducts, setMatchedProducts] = useState<ProductCard[]>([]);
-  const [featuredShops, setFeaturedShops] = useState<ShopCard[]>([]);
-  const [standardShops, setStandardShops] = useState<ShopCard[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [extraStandardShops, setExtraStandardShops] = useState<ShopCard[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
   const [shopsPage, setShopsPage] = useState(1);
-  const [hasMoreShops, setHasMoreShops] = useState(false);
-  const [totalStandardShops, setTotalStandardShops] = useState(0);
+  const [extraHasMore, setExtraHasMore] = useState<boolean | null>(null);
 
   // Search & Filters
   const [query, setQuery] = useState(initialQuery);
+  const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
   const [selectedCategory, setSelectedCategory] = useState(initialCategory);
   const [activeTab, setActiveTab] = useState<'ALL' | 'PRODUCTS' | 'SHOPS'>(initialTab);
   const [showAllStores, setShowAllStores] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('RELEVANCE');
   const [priceRange, setPriceRange] = useState<PriceFilter>('ALL');
+  const isFirstMount = useRef(true);
 
   useEffect(() => {
     const urlQuery = searchParams.get('query') || searchParams.get('search') || searchParams.get('q') || '';
     const urlCategory = searchParams.get('category') || 'All';
     const tab = (searchParams.get('tab') || '').toUpperCase();
-    if (urlQuery !== query) setQuery(urlQuery);
+    if (urlQuery !== query) {
+      setQuery(urlQuery);
+      setDebouncedQuery(urlQuery);
+    }
     if (urlCategory !== selectedCategory) setSelectedCategory(urlCategory);
     if (tab === 'PRODUCTS' || tab === 'SHOPS') {
       setActiveTab(tab);
@@ -175,44 +177,14 @@ export default function ShopsDirectoryView() {
     return clean ? `https://api.whatsapp.com/send?phone=${clean}&text=${encodeURIComponent(msg)}` : '';
   };
 
-  const fetchDirectory = async (pageToLoad: number = 1) => {
-    const isAppend = pageToLoad > 1;
-    try {
-      if (isAppend) setLoadingMore(true);
-      else setLoading(true);
-      const params = new URLSearchParams();
-      if (query.trim()) params.append('query', query.trim());
-      if (selectedCategory !== 'All') params.append('category', selectedCategory);
-      params.append('page', String(pageToLoad));
-      params.append('page_size', String(SHOPS_PAGE_SIZE));
-
-      const res = await apiClient.get(`/reviews/shops?${params.toString()}`);
-      const incoming: ShopCard[] = res.data.standard_shops || [];
-      if (isAppend) {
-        setStandardShops(prev => {
-          const seen = new Set(prev.map(s => s.seller_id));
-          return [...prev, ...incoming.filter(s => !seen.has(s.seller_id))];
-        });
-      } else {
-        setMatchedProducts(res.data.matched_products || []);
-        setFeaturedShops(res.data.featured_shops || []);
-        setStandardShops(incoming);
-      }
-      setShopsPage(pageToLoad);
-      setHasMoreShops(Boolean(res.data.has_more));
-      setTotalStandardShops(res.data.total_standard_shops ?? incoming.length);
-    } catch {
-      console.error("Failed to load marketplace directory.");
-    } finally {
-      setLoading(false);
-      setLoadingMore(false);
-    }
-  };
-
+  // Debounce typed search queries (250ms) without delaying initial mount or category clicks
   useEffect(() => {
+    if (isFirstMount.current) {
+      isFirstMount.current = false;
+      return;
+    }
     const timer = setTimeout(() => {
-      fetchDirectory();
-
+      setDebouncedQuery(query);
       const params = new URLSearchParams(window.location.search);
       if (query.trim()) {
         params.set('query', query.trim());
@@ -226,19 +198,83 @@ export default function ShopsDirectoryView() {
       } else {
         params.delete('category');
       }
-
       const currentSearch = window.location.search.replace(/^\?/, '');
       const newSearch = params.toString();
       if (currentSearch !== newSearch) {
         setSearchParams(params, { replace: true });
       }
-    }, 300);
+    }, 250);
     return () => clearTimeout(timer);
   }, [query, selectedCategory]);
+
+  // Reset pagination whenever search or category changes
+  useEffect(() => {
+    setExtraStandardShops([]);
+    setShopsPage(1);
+    setExtraHasMore(null);
+  }, [debouncedQuery, selectedCategory]);
+
+  const directoryQuery = useQuery({
+    queryKey: ['shops-directory', debouncedQuery.trim(), selectedCategory],
+    queryFn: async ({ signal }) => {
+      const params = new URLSearchParams();
+      if (debouncedQuery.trim()) params.append('query', debouncedQuery.trim());
+      if (selectedCategory !== 'All') params.append('category', selectedCategory);
+      params.append('page', '1');
+      params.append('page_size', String(SHOPS_PAGE_SIZE));
+      const res = await apiClient.get(`/reviews/shops?${params.toString()}`, { signal });
+      return res.data;
+    },
+    staleTime: 60_000,
+    gcTime: 5 * 60_000,
+    placeholderData: keepPreviousData,
+  });
+
+  const matchedProducts: ProductCard[] = directoryQuery.data?.matched_products || [];
+  const featuredShops: ShopCard[] = directoryQuery.data?.featured_shops || [];
+  const baseStandardShops: ShopCard[] = directoryQuery.data?.standard_shops || [];
+  const standardShops: ShopCard[] = React.useMemo(() => {
+    if (extraStandardShops.length === 0) return baseStandardShops;
+    const seen = new Set(baseStandardShops.map(s => s.seller_id));
+    return [...baseStandardShops, ...extraStandardShops.filter(s => !seen.has(s.seller_id))];
+  }, [baseStandardShops, extraStandardShops]);
+
+  const loading = directoryQuery.isLoading;
+  const isSearching = directoryQuery.isFetching && !directoryQuery.isLoading;
+  const hasMoreShops = extraHasMore !== null ? extraHasMore : Boolean(directoryQuery.data?.has_more);
+  const totalStandardShops = directoryQuery.data?.total_standard_shops ?? baseStandardShops.length;
+
+  const fetchDirectory = async (pageToLoad: number = 1) => {
+    if (pageToLoad <= 1) {
+      await directoryQuery.refetch();
+      return;
+    }
+    try {
+      setLoadingMore(true);
+      const params = new URLSearchParams();
+      if (debouncedQuery.trim()) params.append('query', debouncedQuery.trim());
+      if (selectedCategory !== 'All') params.append('category', selectedCategory);
+      params.append('page', String(pageToLoad));
+      params.append('page_size', String(SHOPS_PAGE_SIZE));
+      const res = await apiClient.get(`/reviews/shops?${params.toString()}`);
+      const incoming: ShopCard[] = res.data.standard_shops || [];
+      setExtraStandardShops(prev => {
+        const seen = new Set(prev.map(s => s.seller_id));
+        return [...prev, ...incoming.filter(s => !seen.has(s.seller_id))];
+      });
+      setShopsPage(pageToLoad);
+      setExtraHasMore(Boolean(res.data.has_more));
+    } catch {
+      console.error("Failed to load more marketplace shops.");
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const handleCategorySelect = (catName: string) => {
     setSelectedCategory(catName);
     setQuery('');
+    setDebouncedQuery('');
     const params = new URLSearchParams();
     if (catName !== 'All') {
       params.set('category', catName);
@@ -248,6 +284,7 @@ export default function ShopsDirectoryView() {
 
   const handleClearFilters = () => {
     setQuery('');
+    setDebouncedQuery('');
     setSelectedCategory('All');
     setPriceRange('ALL');
     setSortBy('RELEVANCE');
@@ -257,7 +294,7 @@ export default function ShopsDirectoryView() {
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    fetchDirectory();
+    setDebouncedQuery(query);
     const params = new URLSearchParams(window.location.search);
     if (query.trim()) {
       params.set('query', query.trim());
@@ -355,6 +392,7 @@ export default function ShopsDirectoryView() {
             alt={product.title}
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             loading="lazy"
+            decoding="async"
           />
         ) : (
           <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-800 to-indigo-950 text-slate-400 p-3 text-center">
@@ -501,6 +539,8 @@ export default function ShopsDirectoryView() {
                     src={shop.profile_picture_url}
                     alt={shop.shop_name}
                     className="w-12 h-12 rounded-2xl object-cover border border-slate-200 dark:border-slate-700 shadow-sm"
+                    loading="lazy"
+                    decoding="async"
                   />
                 ) : (
                   <div className="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center font-black text-base shadow-sm">
@@ -714,7 +754,8 @@ export default function ShopsDirectoryView() {
                 type="submit"
                 className="absolute right-1.5 top-1.5 bottom-1.5 px-3.5 sm:px-4 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl transition shadow flex items-center gap-1.5 cursor-pointer"
               >
-                Search
+                {isSearching && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>Search</span>
               </button>
             </form>
 
@@ -872,9 +913,42 @@ export default function ShopsDirectoryView() {
         )}
 
         {loading ? (
-          <div className="py-20 text-center space-y-3">
-            <Loader2 className="h-8 w-8 animate-spin mx-auto text-blue-600 dark:text-blue-400" />
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Searching marketplace for products & shops...</p>
+          <div className="space-y-8 animate-pulse" aria-label="Loading marketplace shops">
+            <div className="flex items-center justify-between">
+              <div className="space-y-2">
+                <div className="h-6 w-48 bg-slate-200 dark:bg-slate-800 rounded-lg" />
+                <div className="h-3.5 w-72 bg-slate-200/80 dark:bg-slate-800/70 rounded-lg" />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-5 space-y-4 shadow-sm"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-2xl bg-slate-200 dark:bg-slate-800 shrink-0" />
+                    <div className="flex-1 space-y-2">
+                      <div className="h-4 w-3/4 bg-slate-200 dark:bg-slate-800 rounded" />
+                      <div className="h-3 w-1/2 bg-slate-200/70 dark:bg-slate-800/70 rounded" />
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <div className="h-5 w-24 bg-slate-200 dark:bg-slate-800 rounded-lg" />
+                    <div className="h-5 w-20 bg-slate-200/70 dark:bg-slate-800/70 rounded-lg" />
+                  </div>
+                  <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <div className="h-9 bg-slate-100 dark:bg-slate-800/70 rounded-xl" />
+                    <div className="h-9 bg-slate-100 dark:bg-slate-800/70 rounded-xl" />
+                  </div>
+                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex gap-2">
+                    <div className="h-9 flex-1 bg-slate-200 dark:bg-slate-800 rounded-xl" />
+                    <div className="h-9 w-9 bg-slate-200 dark:bg-slate-800 rounded-xl" />
+                    <div className="h-9 w-9 bg-slate-200 dark:bg-slate-800 rounded-xl" />
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         ) : (
           <div className="space-y-12">

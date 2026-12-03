@@ -436,7 +436,7 @@ def get_seller_storefront(request, identifier: str):
             params.append(f"price={p_price:.2f}")
         if p_category:
             params.append(f"category={urllib.parse.quote(p_category)}")
-        if p_img:
+        if p_img and p_img.startswith(('http://', 'https://')) and len(p_img) <= 500:
             params.append(f"img={urllib.parse.quote(p_img)}")
         if p_desc:
             params.append(f"desc={urllib.parse.quote(p_desc[:200])}")
@@ -620,7 +620,7 @@ def get_marketplace_directory(
             params.append(f"price={p_price:.2f}")
         if p_category:
             params.append(f"category={urllib.parse.quote(p_category)}")
-        if p_img:
+        if p_img and p_img.startswith(('http://', 'https://')) and len(p_img) <= 500:
             params.append(f"img={urllib.parse.quote(p_img)}")
         if p_desc:
             params.append(f"desc={urllib.parse.quote(p_desc[:200])}")
@@ -675,7 +675,14 @@ def get_marketplace_directory(
                 Q(seller__shop_category__icontains=q_clean)
             )
 
-    matched_product_links = list(product_links_qs.order_by('-created_at')[:40])
+    product_limit = 40 if (query and query.strip()) else 24
+    matched_product_links = list(
+        product_links_qs.only(
+            'id', 'title', 'description', 'price_ghs', 'image_url', 'category', 'created_at',
+            'seller__id', 'seller__username', 'seller__shop_name', 'seller__phone_number',
+            'seller__profile_picture_url', 'seller__verification_status', 'seller__shop_category'
+        ).order_by('-created_at')[:product_limit]
+    )
 
     if matched_product_links:
         p_seller_ids = list({pl.seller_id for pl in matched_product_links})
@@ -724,9 +731,22 @@ def get_marketplace_directory(
 
     # ── 2. Matched Shops & Sellers Search ─────────────────────────────────────
     sellers_qs = User.objects.filter(
+        is_active=True,
+        is_suspended=False,
+    ).filter(
         Q(role='SELLER') | Q(payment_links__isnull=False) | ~Q(shop_name='') | ~Q(verification_status='UNSUBMITTED')
-    ).distinct().prefetch_related(
-        Prefetch('payment_links', queryset=PaymentLink.objects.filter(is_active=True, is_archived=False), to_attr='active_links')
+    ).distinct().only(
+        'id', 'username', 'email', 'shop_name', 'shop_description', 'shop_category',
+        'shop_categories', 'profile_picture_url', 'banner_url', 'date_joined',
+        'verification_status', 'advertised_until', 'phone_number', 'role', 'is_superuser', 'is_staff'
+    ).prefetch_related(
+        Prefetch(
+            'payment_links',
+            queryset=PaymentLink.objects.filter(is_active=True, is_archived=False)
+            .only('id', 'seller_id', 'title', 'price_ghs', 'image_url', 'description', 'created_at')
+            .order_by('-created_at'),
+            to_attr='active_links'
+        )
     )
 
     if category and category.lower() != 'all':
@@ -879,7 +899,7 @@ def get_marketplace_directory(
         "page_size": page_size,
         "has_more": start + page_size < total_standard,
     }
-    safe_cache_set(cache_key, result, timeout=120)
+    safe_cache_set(cache_key, result, timeout=300)
     return result
 
 

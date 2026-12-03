@@ -147,7 +147,7 @@ export default function SellerStoreView() {
 
   const fetchRecommendedShops = async () => {
     try {
-      const res = await apiClient.get('/reviews/shops');
+      const res = await apiClient.get('/reviews/shops?page=1&page_size=12');
       const featured: RecommendedShop[] = (res.data.featured_shops || []).map((s: any) => ({ ...s, is_featured: true }));
       const standard: RecommendedShop[] = (res.data.standard_shops || []).map((s: any) => ({ ...s, is_featured: false }));
       const combined = [...featured, ...standard];
@@ -341,8 +341,29 @@ export default function SellerStoreView() {
   }, [otherShops]);
 
   if (loading) return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-slate-950">
-      <Loader2 className="animate-spin text-blue-600 h-8 w-8" />
+    <div className="min-h-screen bg-gray-50 dark:bg-slate-950 pb-16 animate-pulse" aria-label="Loading storefront">
+      <div className="h-44 sm:h-56 w-full bg-slate-200 dark:bg-slate-900" />
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 -mt-12 space-y-8">
+        <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 flex items-center gap-4">
+          <div className="w-20 h-20 rounded-2xl bg-slate-200 dark:bg-slate-800 shrink-0" />
+          <div className="flex-1 space-y-2.5">
+            <div className="h-6 w-52 bg-slate-200 dark:bg-slate-800 rounded" />
+            <div className="h-4 w-80 max-w-full bg-slate-200/70 dark:bg-slate-800/70 rounded" />
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+              <div className="h-44 bg-slate-200 dark:bg-slate-800" />
+              <div className="p-4 space-y-2.5">
+                <div className="h-4 w-3/4 bg-slate-200 dark:bg-slate-800 rounded" />
+                <div className="h-3 w-1/2 bg-slate-200/70 dark:bg-slate-800/70 rounded" />
+                <div className="h-9 bg-slate-200 dark:bg-slate-800 rounded-xl mt-3" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 

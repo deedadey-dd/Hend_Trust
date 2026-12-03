@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate, useParam
 import { Loader2 } from 'lucide-react';
 import { apiClient } from './api/client';
 import Navbar from './components/Navbar';
+import TestingBanner from './components/TestingBanner';
 import UnverifiedEmailBanner from './components/UnverifiedEmailBanner';
 import ErrorBoundary from './components/ErrorBoundary';
 import SEOHead from './components/SEOHead';
@@ -192,6 +193,7 @@ export function AppShell() {
   return (
     <ErrorBoundary>
       <ModalProvider>
+        <TestingBanner />
         <UnverifiedEmailBanner />
         <Navbar />
         <Suspense fallback={<PageLoader />}>
