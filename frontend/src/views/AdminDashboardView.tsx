@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { 
   BarChart3, Package, Shield, ShieldAlert, Users, PhoneCall, Send, Search, Filter, 
   TrendingUp, DollarSign, Lock, Eye, X, Zap, Clock,
   RefreshCw, Layers, CheckCircle2, UserCheck, FileCheck, ShieldCheck, Store,
   Coins, UserPlus, Scale, History, UserCog, Gift, Menu, ChevronLeft, ChevronRight,
-  ExternalLink, MessageSquare, Bell, CheckCheck, Trash2
+  ExternalLink, MessageSquare, Bell, CheckCheck, Trash2, Megaphone
 } from 'lucide-react';
 import NotificationDropdown from '../components/NotificationDropdown';
+import { BANNER_COLOR_PRESETS, SiteBannerPreview } from '../components/TestingBanner';
 import { useNotificationStore } from '../store/notificationStore';
 import { 
   useAdminMetricsQuery, 
@@ -258,10 +260,15 @@ interface PlatformSettings {
   seller_reward_per_completed_order_ghs?: number;
   seller_credit_validity_days?: number;
   max_promo_discount_cap_ghs?: number;
+  site_banner_enabled?: boolean;
+  site_banner_badge?: string;
+  site_banner_message?: string;
+  site_banner_color?: string;
 }
 
 
 export const AdminDashboardView: React.FC = () => {
+  const queryClient = useQueryClient();
   const modal = useModal();
   const { user } = useAuthStore();
   const roleDetails = getRoleDetails(user);
@@ -401,6 +408,7 @@ export const AdminDashboardView: React.FC = () => {
     try {
       const res = await apiClient.post('/escrow/admin/settings', updates);
       setPlatformSettings(res.data);
+      queryClient.invalidateQueries({ queryKey: ['public-platform-settings'] });
       setSettingsSaveMsg('System settings updated successfully!');
       setTimeout(() => setSettingsSaveMsg(''), 3000);
     } catch (err: any) {
@@ -902,6 +910,56 @@ export const AdminDashboardView: React.FC = () => {
   const [customRecipients, setCustomRecipients] = useState<string>('');
   const broadcastMutation = useBroadcastMessageMutation();
   const [broadcastResult, setBroadcastResult] = useState<string>('');
+
+  // Global Site Banner Studio State
+  const [bannerEnabled, setBannerEnabled] = useState<boolean>(true);
+  const [bannerBadge, setBannerBadge] = useState<string>('Testing Mode');
+  const [bannerMessage, setBannerMessage] = useState<string>(
+    'This site is currently under testing. Some features and listings may be for evaluation purposes.'
+  );
+  const [bannerColor, setBannerColor] = useState<string>('amber');
+  const [savingBanner, setSavingBanner] = useState<boolean>(false);
+  const [bannerSaveStatus, setBannerSaveStatus] = useState<string>('');
+
+  useEffect(() => {
+    if (platformSettings.site_banner_enabled !== undefined) {
+      setBannerEnabled(Boolean(platformSettings.site_banner_enabled));
+    }
+    if (platformSettings.site_banner_badge !== undefined) {
+      setBannerBadge(platformSettings.site_banner_badge);
+    }
+    if (platformSettings.site_banner_message !== undefined) {
+      setBannerMessage(platformSettings.site_banner_message);
+    }
+    if (platformSettings.site_banner_color !== undefined) {
+      setBannerColor(platformSettings.site_banner_color);
+    }
+  }, [
+    platformSettings.site_banner_enabled,
+    platformSettings.site_banner_badge,
+    platformSettings.site_banner_message,
+    platformSettings.site_banner_color,
+  ]);
+
+  const handleSaveSiteBanner = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingBanner(true);
+    setBannerSaveStatus('');
+    try {
+      await handleUpdateSettings({
+        site_banner_enabled: bannerEnabled,
+        site_banner_badge: bannerBadge,
+        site_banner_message: bannerMessage,
+        site_banner_color: bannerColor,
+      });
+      setBannerSaveStatus('Site banner settings saved and published.');
+      setTimeout(() => setBannerSaveStatus(''), 4000);
+    } catch {
+      setBannerSaveStatus('Failed to update site banner settings.');
+    } finally {
+      setSavingBanner(false);
+    }
+  };
 
   const { data: campaignsList, isLoading: campaignsLoading, refetch: refetchBroadcastCampaigns } = useAdminBroadcastCampaignsQuery();
   const cancelCampaignMutation = useCancelBroadcastCampaignMutation();
@@ -3028,6 +3086,153 @@ export const AdminDashboardView: React.FC = () => {
         {/* ─── TAB 6: BROADCAST MESSAGING STUDIO ─────────────────────────────── */}
         {activeTab === 'BROADCAST' && (
           <div className="max-w-3xl mx-auto space-y-6">
+            {/* Global Site Announcement Banner Controls */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-xl space-y-5">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-1 flex items-center gap-2">
+                    <Megaphone className="h-5 w-5 text-amber-500" />
+                    Global Site Announcement Banner
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                    Show or hide a site-wide banner at the top of every page for testing notices, promotions, or maintenance alerts.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={bannerEnabled}
+                  onClick={() => setBannerEnabled(prev => !prev)}
+                  className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                    bannerEnabled ? 'bg-emerald-600' : 'bg-slate-300 dark:bg-slate-700'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                      bannerEnabled ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveSiteBanner} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-xs font-mono uppercase text-slate-600 dark:text-slate-400 mb-1.5">
+                      Banner Label (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={60}
+                      value={bannerBadge}
+                      onChange={e => setBannerBadge(e.target.value)}
+                      placeholder="e.g. Testing Mode"
+                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-mono uppercase text-slate-600 dark:text-slate-400 mb-1.5">
+                      Banner Message *
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={500}
+                      required={bannerEnabled}
+                      value={bannerMessage}
+                      onChange={e => setBannerMessage(e.target.value)}
+                      placeholder="Enter announcement message to display across the site..."
+                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-mono uppercase text-slate-600 dark:text-slate-400 mb-2">
+                    Background Colour
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {Object.entries(BANNER_COLOR_PRESETS).map(([key, preset]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setBannerColor(key)}
+                        className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                          bannerColor.toLowerCase() === key
+                            ? 'border-blue-500 ring-2 ring-blue-500/30 bg-blue-50 dark:bg-blue-950/40 text-slate-900 dark:text-white'
+                            : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-slate-400'
+                        }`}
+                      >
+                        <span
+                          className="w-3.5 h-3.5 rounded-full border border-black/15"
+                          style={{ backgroundColor: preset.swatch }}
+                        />
+                        {preset.label}
+                      </button>
+                    ))}
+                    <div className="flex items-center gap-2 ml-auto">
+                      <label className="text-xs text-slate-500 dark:text-slate-400 font-semibold">Custom:</label>
+                      <input
+                        type="color"
+                        value={/^#[0-9a-f]{6}$/i.test(bannerColor) ? bannerColor : '#0363ff'}
+                        onChange={e => setBannerColor(e.target.value)}
+                        className="h-8 w-10 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent cursor-pointer"
+                        title="Pick any custom background color"
+                      />
+                      <input
+                        type="text"
+                        value={bannerColor}
+                        onChange={e => setBannerColor(e.target.value)}
+                        placeholder="#0363ff"
+                        className="w-24 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-mono"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Live Preview */}
+                <div className="space-y-1.5">
+                  <span className="block text-[11px] font-mono uppercase text-slate-500 dark:text-slate-400">
+                    Live Banner Preview ({bannerEnabled ? 'Visible' : 'Hidden'})
+                  </span>
+                  <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950 min-h-[40px] flex items-center">
+                    {bannerEnabled ? (
+                      <div className="w-full">
+                        <SiteBannerPreview
+                          config={{
+                            enabled: true,
+                            badge: bannerBadge,
+                            message: bannerMessage || 'Preview message...',
+                            color: bannerColor,
+                          }}
+                        />
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-400 italic px-4 py-2">
+                        Banner is currently hidden from visitors.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {bannerSaveStatus && (
+                  <div className="p-3 rounded-xl text-xs font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                    {bannerSaveStatus}
+                  </div>
+                )}
+
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={savingBanner}
+                    className="px-5 py-2.5 bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 text-white font-bold text-xs sm:text-sm rounded-xl transition flex items-center gap-2 disabled:opacity-50 cursor-pointer"
+                  >
+                    {savingBanner && <RefreshCw className="h-4 w-4 animate-spin" />}
+                    <span>Save Site Banner</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-xl">
               <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2 flex items-center gap-2">
                 <Send className="h-5 w-5 text-blue-600 dark:text-blue-400" />
