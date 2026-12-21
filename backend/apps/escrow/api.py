@@ -4312,6 +4312,11 @@ DEFAULT_SYSTEM_SETTINGS = {
     "seller_reward_per_completed_order_ghs": 2.0,
     "seller_credit_validity_days": 180,
     "max_promo_discount_cap_ghs": 25.0,
+    # Global Site Announcement Banner
+    "site_banner_enabled": True,
+    "site_banner_badge": "Testing Mode",
+    "site_banner_message": "This site is currently under testing. Some features and listings may be for evaluation purposes.",
+    "site_banner_color": "amber",
 }
 
 
@@ -4413,6 +4418,11 @@ class PublicPlatformSettingsSchema(Schema):
     seller_reward_per_completed_order_ghs: float = 2.0
     seller_credit_validity_days: int = 180
     max_promo_discount_cap_ghs: float = 25.0
+    # Global Site Banner
+    site_banner_enabled: bool = True
+    site_banner_badge: str = "Testing Mode"
+    site_banner_message: str = "This site is currently under testing. Some features and listings may be for evaluation purposes."
+    site_banner_color: str = "amber"
 
 
 class PlatformSettingsSchema(Schema):
@@ -4466,6 +4476,11 @@ class PlatformSettingsSchema(Schema):
     seller_reward_per_completed_order_ghs: float = 2.0
     seller_credit_validity_days: int = 180
     max_promo_discount_cap_ghs: float = 25.0
+    # Global Site Banner
+    site_banner_enabled: bool = True
+    site_banner_badge: str = "Testing Mode"
+    site_banner_message: str = "This site is currently under testing. Some features and listings may be for evaluation purposes."
+    site_banner_color: str = "amber"
 
 
 class UpdatePlatformSettingsSchema(Schema):
@@ -4517,6 +4532,11 @@ class UpdatePlatformSettingsSchema(Schema):
     seller_reward_per_completed_order_ghs: Optional[float] = None
     seller_credit_validity_days: Optional[int] = None
     max_promo_discount_cap_ghs: Optional[float] = None
+    # Global Site Banner
+    site_banner_enabled: Optional[bool] = None
+    site_banner_badge: Optional[str] = None
+    site_banner_message: Optional[str] = None
+    site_banner_color: Optional[str] = None
 
 
 
@@ -4784,6 +4804,27 @@ def update_admin_settings(request, data: UpdatePlatformSettingsSchema):
 
     if data.max_promo_discount_cap_ghs is not None:
         current["max_promo_discount_cap_ghs"] = max(0.0, float(data.max_promo_discount_cap_ghs))
+
+    # Global Site Announcement Banner Updates
+    if data.site_banner_enabled is not None:
+        current["site_banner_enabled"] = bool(data.site_banner_enabled)
+
+    if data.site_banner_badge is not None:
+        current["site_banner_badge"] = data.site_banner_badge.strip()[:60]
+
+    if data.site_banner_message is not None:
+        current["site_banner_message"] = data.site_banner_message.strip()[:500]
+
+    if data.site_banner_color is not None:
+        import re as _re
+        raw_color = data.site_banner_color.strip()
+        allowed_presets = {"amber", "blue", "emerald", "rose", "indigo", "slate"}
+        if raw_color.lower() in allowed_presets:
+            current["site_banner_color"] = raw_color.lower()
+        elif _re.match(r'^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$', raw_color):
+            current["site_banner_color"] = raw_color.lower()
+        else:
+            raise HttpError(400, "Invalid banner color. Use a preset (amber, blue, emerald, rose, indigo, slate) or a hex color (#RRGGBB).")
 
     setting, _ = PlatformSetting.objects.get_or_create(key="system_config")
     setting.value = current

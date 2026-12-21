@@ -168,7 +168,8 @@ async function main() {
   const vite = await createServer({
     root: FRONTEND_DIR,
     logLevel: 'error',
-    server: { middlewareMode: true },
+    server: { middlewareMode: true, hmr: false, watch: null },
+    optimizeDeps: { noDiscovery: true },
     appType: 'custom',
   });
 
@@ -244,6 +245,7 @@ async function main() {
   } finally {
     await vite.close();
   }
+  process.exit(0);
 }
 
 main().catch((err) => {
